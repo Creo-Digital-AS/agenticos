@@ -838,6 +838,44 @@ class TestTheAssistantsCredential:
         assert caller.context.subject_id == member.id
         assert not caller.context.has(Perm.API_KEYS_CREATE)
 
+    @pytest.mark.security
+    async def test_only_a_run_credential_names_its_agent_on_me_permissions(
+        self, db: AsyncSession, client: Client
+    ) -> None:
+        from app.db.models.agent import Agent
+
+        owner = await _person(db)
+        organization = await _organization(db, owner)
+        other_owner = await _person(db)
+        other_organization = await _organization(db, other_owner)
+        agents = [
+            Agent(
+                organization_id=org.id,
+                owner_user_id=who.id,
+                name="Bot",
+                slug=f"bot-{uuid.uuid4().hex[:8]}",
+            )
+            for org, who in ((organization, owner), (other_organization, other_owner))
+        ]
+        db.add_all(agents)
+        await db.flush()
+        ctx = AuthContext(user_id=owner.id, organization_id=organization.id, role="owner")
+        service = ApiKeyService(db)
+        run_key = await service.issue_for_run(ctx, agent_id=agents[0].id)
+        foreign_key = await service.issue_for_run(ctx, agent_id=agents[1].id)
+        person_key = await _issue(db, organization, owner, Perm.AGENTS_VIEW)
+        assert run_key is not None and foreign_key is not None
+
+        async with client() as http:
+            named = [
+                (await http.get(_url("/me/permissions"), headers=_bearer(key))).json()[
+                    "run_agent_id"
+                ]
+                for key in (run_key, person_key, foreign_key)
+            ]
+
+        assert named == [str(agents[0].id), None, None]
+
     async def test_nobody_behind_a_run_gets_nothing(self, db: AsyncSession) -> None:
         owner = await _person(db)
         organization = await _organization(db, owner)
@@ -1289,3 +1327,46 @@ async def test_personal_mcp_delegation_resolves_only_the_key_issuers_credentials
             await keys.personal_mcp_context(
                 authenticated.api_key_id, organization_id=org.id, user_id=person.id
             )
+
+
+@pytest.mark.security
+async def test_run_key_changes_only_its_membership_console_experience(
+    db: AsyncSession, client: Client
+) -> None:
+    owner = await _person(db)
+    organization = await _organization(db, owner)
+    other = await _organization(db, owner)
+    run_key = await _issue(db, organization, owner, Perm.AGENTS_RUN)
+    narrow_key = await _issue(db, organization, owner, Perm.AGENTS_VIEW)
+    other_key = await _issue(db, other, owner, Perm.AGENTS_RUN)
+    path = _url("/users/me/console-experience")
+    async with client() as http:
+        for method in ("GET", "PATCH"):
+            denied = await http.request(
+                method,
+                path,
+                headers=_bearer(narrow_key),
+                **({"json": {"preferences": {"greeting": False}}} if method == "PATCH" else {}),
+            )
+            assert denied.status_code == 403
+        updated = await http.patch(
+            path,
+            headers=_bearer(run_key),
+            json={"preferences": {"greeting": False}, "reminders": {"snooze_days": 7}},
+        )
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["effective"]["greeting"] is False
+        assert updated.json()["reminders"]["effective"]["snooze_days"] == 7
+        read = await http.get(path, headers=_bearer(run_key))
+        assert read.status_code == 200 and read.json()["preferences"]["greeting"] is False
+        isolated = await http.get(path, headers=_bearer(other_key))
+        assert isolated.status_code == 200 and isolated.json()["preferences"]["greeting"] is None
+        assert isolated.json()["reminders"]["effective"]["snooze_days"] == 1
+        crossed = await http.patch(
+            path,
+            headers={**_bearer(run_key), "X-Organization-Id": str(other.id)},
+            json={"preferences": {"greeting": True}},
+        )
+        assert crossed.status_code == 400
+        unchanged = await http.get(path, headers=_bearer(run_key))
+        assert unchanged.json()["preferences"]["greeting"] is False

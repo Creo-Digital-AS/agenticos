@@ -39,7 +39,6 @@ function AssistantCard({ assistant, agentId }: { assistant: AssistantState; agen
     <div data-tour="org-assistant">
       <ServiceCard
         icon={Bot}
-        collapsible
         action={
           <Switch
             checked={assistant.status !== "disabled"}
@@ -52,18 +51,18 @@ function AssistantCard({ assistant, agentId }: { assistant: AssistantState; agen
         title={t("title")}
         description={t("description")}
       >
-        <div className="space-y-5">
-          {assistant.status === "needs_model" && (
-            <p className="text-muted-foreground text-sm">{t("needsModel")}</p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" asChild>
-              <Link href={ROUTES.AGENT_DETAIL(agentId)}>
-                <Bot className="h-4 w-4" />
-                {t("openBuilder")}
-              </Link>
-            </Button>
-          </div>
+        {assistant.status === "needs_model" && (
+          <p className="text-muted-foreground text-sm">{t("needsModel")}</p>
+        )}
+        <div className="flex sm:justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-auto min-h-11 w-full whitespace-normal sm:min-h-9 sm:w-auto"
+            asChild
+          >
+            <Link href={ROUTES.AGENT_DETAIL(agentId)}>{t("openBuilder")}</Link>
+          </Button>
         </div>
       </ServiceCard>
     </div>

@@ -2,6 +2,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { ChevronDown, type LucideIcon } from "lucide-react";
+import { DisclosureContent } from "@/components/ui/disclosure-content";
 import { useChanged } from "@/hooks/use-changed";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +19,7 @@ interface ServiceCardProps {
   onOpenChange?: (open: boolean) => void;
   id?: string;
   testId?: string;
+  toggleTour?: string;
 }
 
 /** The shared appearance and disclosure for each organization AI service. */
@@ -34,6 +36,7 @@ export function ServiceCard({
   onOpenChange,
   id,
   testId,
+  toggleTour,
 }: ServiceCardProps) {
   const generatedId = useId();
   const panelId = id ?? generatedId;
@@ -52,7 +55,7 @@ export function ServiceCard({
       data-testid={testId}
       className="bg-card min-w-0 overflow-hidden rounded-xl border"
     >
-      <header className="flex items-start gap-3 p-4 sm:p-5">
+      <header className="has-[[data-slot=service-trigger]:hover]:bg-control-hover relative isolate flex items-start gap-3 p-4 transition-colors sm:p-5">
         <span
           data-slot="service-icon"
           className="bg-muted text-foreground/80 grid size-9 shrink-0 place-items-center rounded-lg"
@@ -63,23 +66,31 @@ export function ServiceCard({
           <h2 aria-label={title} className="min-w-0 flex-1 text-sm font-semibold">
             {expandable ? (
               <button
+                id={`${panelId}-toggle`}
+                data-tour={toggleTour}
+                data-slot="service-trigger"
                 type="button"
                 aria-label={title}
                 aria-describedby={`${panelId}-description`}
                 aria-expanded={open}
                 aria-controls={panelId}
                 onClick={() => changeOpen(!open)}
-                className="focus-visible:ring-ring flex min-h-9 w-full items-start gap-2 rounded-md text-left outline-none focus-visible:ring-2"
+                // The native button's hit area and focus boundary cover the header;
+                // independent status/actions remain above it as sibling controls.
+                className="focus-visible:after:outline-ring flex min-h-9 w-full items-start gap-2 text-left outline-none select-none after:absolute after:inset-0 after:cursor-pointer focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
               >
                 <ChevronDown
                   aria-hidden
-                  className={cn("mt-0.5 size-4 shrink-0", !open && "-rotate-90")}
+                  className={cn(
+                    "mt-0.5 size-4 shrink-0 transition-transform",
+                    !open && "-rotate-90",
+                  )}
                 />
                 <span className="min-w-0">
                   <span className="block">{title}</span>
                   <span
                     id={`${panelId}-description`}
-                    className="text-muted-foreground mt-1 block min-h-10 text-xs leading-5 font-normal"
+                    className="text-muted-foreground mt-1 block text-xs leading-5 font-normal"
                   >
                     {description}
                   </span>
@@ -88,24 +99,26 @@ export function ServiceCard({
             ) : (
               <span className="block min-h-9">
                 <span className="block">{title}</span>
-                <span className="text-muted-foreground mt-1 block min-h-10 text-xs leading-5 font-normal">
+                <span className="text-muted-foreground mt-1 block text-xs leading-5 font-normal">
                   {description}
                 </span>
               </span>
             )}
           </h2>
-          {status}
+          {status && <div className="relative z-10 empty:hidden">{status}</div>}
         </div>
-        <div className="shrink-0">{action}</div>
+        <div className="relative z-10 shrink-0">{action}</div>
       </header>
       {children && (
-        <div
+        <DisclosureContent
           id={panelId}
-          hidden={expandable && !open}
-          className="space-y-4 border-t px-4 py-4 sm:px-5"
+          open={!expandable || open}
+          triggerId={expandable ? `${panelId}-toggle` : undefined}
+          mountOnOpen={false}
+          onReveal={() => changeOpen(true)}
         >
-          {children}
-        </div>
+          <div className="space-y-4 border-t px-4 py-4 sm:px-5">{children}</div>
+        </DisclosureContent>
       )}
     </section>
   );

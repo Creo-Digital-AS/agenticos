@@ -51,6 +51,10 @@ const state = {
   permissionsLoaded: true,
 };
 
+vi.mock("@/hooks/use-subscription-accounts", () => ({
+  useSubscriptionAccounts: () => ({ accounts: { data: { enabled: true, items: [] } } }),
+}));
+
 vi.mock("@/hooks", async () => {
   // The real one: the Builder keeps its tab in `?tab=`, as local state here.
   const { useUrlState } =
@@ -267,7 +271,9 @@ describe("the Builder's model panel", () => {
     state.profilesStatus = "failed";
     await mount();
 
-    expect(await screen.findByText("Models could not be listed")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Models could not be listed" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/organization has no models/)).toBeNull();
     expect(screen.queryByText(/no model yet/)).toBeNull();
   });
@@ -401,12 +407,13 @@ it("keeps sharing and export available to a reader through More actions", async 
   expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "More actions" }));
   expect(screen.getByRole("menuitem", { name: "Share" })).toBeVisible();
-  expect(screen.getByRole("menuitem", { name: /Export YAML/ })).toBeVisible();
+  expect(screen.getByRole("menuitem", { name: /^Export agent/ })).toBeVisible();
   expect(screen.queryByRole("menuitem", { name: /Upload avatar/ })).toBeNull();
 });
 
 it("defaults to the organization key and explains the restrictions when personal access is selected", async () => {
   await mount();
+  await userEvent.click(screen.getByText(/^Model access ·/));
   expect(await screen.findByRole("radio", { name: "Use the organization’s key" })).toBeChecked();
   await userEvent.click(screen.getByRole("radio", { name: "Each user connects their own key" }));
   expect(screen.getByRole("radio", { name: "Each user connects their own key" })).toBeChecked();
@@ -415,6 +422,7 @@ it("defaults to the organization key and explains the restrictions when personal
 it("does not let a viewer change the model credential mode", async () => {
   state.canEdit = false;
   await mount();
+  await userEvent.click(screen.getByText(/^Model access ·/));
   expect(
     await screen.findByRole("radio", { name: "Each user connects their own key" }),
   ).toBeDisabled();
@@ -424,6 +432,7 @@ it("does not ask a personal-key agent builder to connect an organization model k
   state.permissions = [Perm.agentsEdit];
   state.profiles = [{ ...MODEL_PROFILE, missing_key: true }];
   await mount();
+  await userEvent.click(screen.getByText(/^Model access ·/));
   expect(await screen.findByText(/no model yet/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("radio", { name: /Each user connects their own key/ }));
   expect(screen.queryByText(/no model yet/)).toBeNull();
