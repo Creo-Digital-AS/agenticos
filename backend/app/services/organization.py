@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import current_impersonator, record_audit
+from app.core.chat_costs import chat_cost_policy
 from app.core.config import settings
 from app.core.exceptions import (
     AlreadyExistsError,
@@ -27,6 +28,8 @@ from app.repositories import (
     member_repo,
     organization_repo,
 )
+from app.schemas.console_experience import ChatHomeOverrides, OnboardingReminderOverrides
+from app.schemas.console_presentation import ConsoleNotices, stored_role_defaults
 from app.schemas.organization import (
     OrganizationCreate,
     OrganizationList,
@@ -87,6 +90,15 @@ def _org_read(
     """
     return OrganizationRead(
         id=org.id,
+        onboarding_reminders=OnboardingReminderOverrides.model_validate(org.onboarding_reminders)
+        if org.onboarding_reminders is not None
+        else None,
+        console_role_defaults=stored_role_defaults(org.console_role_defaults),
+        console_notices=ConsoleNotices.model_validate(org.console_notices or {}),
+        chat_cost_visibility=chat_cost_policy(org.chat_cost_visibility),
+        chat_home_defaults=ChatHomeOverrides.model_validate(org.chat_home_defaults)
+        if org.chat_home_defaults is not None
+        else None,
         name=org.name,
         slug=org.slug,
         is_personal=org.is_personal,
@@ -515,6 +527,71 @@ class OrganizationService:
                 )
             )
 
+        if "console_role_defaults" in data.model_fields_set:
+            org = await organization_repo.set_console_role_defaults(
+                self.db,
+                org,
+                changes={
+                    role.value: value.changes() if value is not None else None
+                    for role, value in data.console_role_defaults.items()
+                }
+                if data.console_role_defaults is not None
+                else None,
+            )
+        if "console_notices" in data.model_fields_set:
+            org = await organization_repo.set_console_notices(
+                self.db,
+                org,
+                changes=data.console_notices.changes()
+                if data.console_notices is not None
+                else None,
+            )
+        console_fields = data.model_fields_set & {"console_role_defaults", "console_notices"}
+        if console_fields:
+            await record_audit(
+                self.db,
+                actor_user_id=requester_id,
+                organization_id=org.id,
+                action="organization.console_presentation_changed",
+                target_type="organization",
+                target_id=str(org.id),
+                details={"fields": sorted(console_fields)},
+            )
+
+        if "onboarding_reminders" in data.model_fields_set:
+            org = await organization_repo.set_onboarding_reminders(
+                self.db,
+                org,
+                changes=data.onboarding_reminders.changes()
+                if data.onboarding_reminders is not None
+                else None,
+            )
+
+        if "chat_cost_visibility" in data.model_fields_set:
+            before_visibility = org.chat_cost_visibility
+            org = await organization_repo.set_chat_cost_visibility(
+                self.db, org, policy=data.chat_cost_visibility
+            )
+            if before_visibility != org.chat_cost_visibility:
+                await record_audit(
+                    self.db,
+                    actor_user_id=requester_id,
+                    organization_id=org.id,
+                    action="organization.chat_cost_visibility_changed",
+                    target_type="organization",
+                    target_id=str(org.id),
+                    details={"from": before_visibility, "to": org.chat_cost_visibility},
+                )
+
+        if "chat_home_defaults" in data.model_fields_set:
+            org = await organization_repo.set_chat_home_defaults(
+                self.db,
+                org,
+                changes=data.chat_home_defaults.changes()
+                if data.chat_home_defaults is not None
+                else None,
+            )
+
         if wants_budget:
             # Keyed on the field being named, not on its value: an explicit
             # `null` lifts the ceiling, and every other PATCH must leave it
@@ -864,6 +941,12 @@ class OrganizationService:
         if self._vector_store is not None:
             restamp_orphans = await knowledge_base_repo.list_personal_carrying_org(self.db, org.id)
 
+        from app.services.sandbox_workspace import SandboxWorkspaceService
+
+        await SandboxWorkspaceService(self.db).purge_personal_coding(organization_id=org.id)
+        from app.services.subscription_accounts import queue_organization_wipe
+
+        await queue_organization_wipe(self.db, org.id)
         await organization_repo.delete(self.db, org)
 
         restamps = [

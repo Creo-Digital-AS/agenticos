@@ -26,6 +26,10 @@ const state = vi.hoisted(() => ({
 const toastSuccess = vi.hoisted(() => vi.fn());
 const toastError = vi.hoisted(() => vi.fn());
 
+vi.mock("@/hooks/use-subscription-accounts", () => ({
+  useSubscriptionAccounts: () => ({ accounts: { data: { enabled: true, items: [] } } }),
+}));
+
 vi.mock("@/hooks", () => ({
   usePermissions: () => ({ can: (permission: Permission) => state.held.includes(permission) }),
   useOrganizations: () => ({
@@ -39,6 +43,7 @@ vi.mock("@/hooks", () => ({
     refetchProfiles: vi.fn(),
     deleteProfile: { isPending: false },
     createProfile: { mutateAsync: state.createModel, isPending: false },
+    updateProfile: { mutateAsync: vi.fn(), isPending: false },
     catalog: [
       {
         id: "anthropic",
@@ -283,6 +288,9 @@ describe("OrgProactivity", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Model" }));
     await userEvent.type(screen.getByPlaceholderText("Search models…"), "claude-next");
     await userEvent.click(screen.getByRole("option", { name: /^Use claude-next/ }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Connection settings · Anthropic · Default API" }),
+    );
     await userEvent.click(screen.getByRole("combobox", { name: "Key" }));
     await userEvent.click(screen.getByRole("option", { name: /Anthropic backup/ }));
     await userEvent.click(screen.getByRole("button", { name: "Add model" }));

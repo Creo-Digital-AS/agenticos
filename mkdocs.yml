@@ -300,6 +300,20 @@ nav:
       - about/gemini-enterprise.md
       - about/dify.md
       - about/n8n.md
+      - about/kortix.md
+      - about/lobehub.md
+      - about/onyx.md
+      - about/open-webui-librechat.md
+      - about/agno.md
+      - about/openagents.md
+      - about/openhuman.md
+      - about/diy-stack.md
+      - about/licence-terms.md
+      - about/langdock.md
+      - about/dust.md
+      - about/mistral.md
+      - about/deepset.md
+      - about/slack-agents.md
       - about/viktor.md
       - about/sauna.md
       - about/openai-dots.md
@@ -395,6 +409,7 @@ nav:
       - Extending the platform:
           - howto/add-capability.md
           - howto/add-mcp-server.md
+          - howto/operate-with-ai.md
           - howto/add-api-endpoint.md
           - howto/add-background-task.md
           - howto/add-sync-connector.md

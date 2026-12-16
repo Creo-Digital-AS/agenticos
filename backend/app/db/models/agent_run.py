@@ -122,6 +122,7 @@ class RunSurface(enum.StrEnum):
     IMESSAGE = "imessage"
 
     DISCORD = "discord"
+    MATRIX = "matrix"
     # A run nobody typed into: the agent-triggers heartbeat fired it on a
     # schedule. The one member here assigned by a machine rather than a surface a
     # person reached the agent through (agenticos#44).
@@ -148,6 +149,7 @@ CHANNEL_SURFACES = frozenset(
         RunSurface.MATTERMOST,
         RunSurface.TEAMS,
         RunSurface.DISCORD,
+        RunSurface.MATRIX,
         RunSurface.SMS,
         RunSurface.EMAIL,
         RunSurface.IMESSAGE,
@@ -458,6 +460,10 @@ class AgentRun(Base, TimestampMixin):
     # ends, because state left behind on a finished run is state somebody will
     # eventually replay.
     paused_state: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
+    workspace_origins: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
 
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
